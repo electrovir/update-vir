@@ -4,16 +4,16 @@ on:
     push:
         branches:
             - dev
-permissions:
-    contents: write
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+    cancel-in-progress: false
 
 jobs:
-    build-for-gh-pages:
+    build:
         runs-on: 'ubuntu-latest'
+        permissions:
+            contents: read
 
         steps:
             - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
@@ -24,7 +24,20 @@ jobs:
               run: |
                   npm ci
                   npm run docs
-            - uses: JamesIves/github-pages-deploy-action@94f3c658273cf92fb48ef99e5fbc02bd2dc642b2 # v4.6.3
+            - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               with:
-                  branch: 'gh-pages'
-                  folder: 'dist-docs'
+                  path: 'dist-docs'
+
+    deploy:
+        needs: build
+        runs-on: 'ubuntu-latest'
+        permissions:
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deploy.outputs.page_url }}
+
+        steps:
+            - id: deploy
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
