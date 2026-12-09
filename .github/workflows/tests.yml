@@ -1,0 +1,39 @@
+name: tests
+
+on:
+    push:
+        branches:
+            - '**'
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    tests:
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [macos-latest, ubuntu-latest, windows-latest]
+        steps:
+            - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+            - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
+              with:
+                  node-version-file: '.nvmrc'
+            # handle NPM / Node.js repeatedly bricking their npm setup on Windows
+            # Note that this won't work if it uses --no-save
+            - if: runner.os == 'Windows'
+              shell: bash
+              run: |
+                  npm i npm
+            # format package.json is to account for the above `npm i npm` command
+            - name: run test
+              shell: bash
+              run: |
+                  npm ci
+                  npm run format package.json
+                  npm run test:all
