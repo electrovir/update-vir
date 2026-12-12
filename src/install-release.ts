@@ -155,8 +155,9 @@ async function storeAsset({
 
 /**
  * Downloads `version`'s release from its forge and installs it. Returns its folder, which holds one
- * folder per entry of `assets` in {@link UpdateConfig}. Apps install through `activateVersion`
- * instead, because `removeUnusedVersions` deletes an installed version that isn't active.
+ * folder per entry of `assets` in {@link UpdateConfig}. Apps install through `activateVersion` or
+ * `installVersion` instead, because `removeUnusedVersions` deletes an installed version that
+ * `active.json` doesn't name.
  *
  * - Refuses a release whose manifest isn't signed with `publicKey` in {@link UpdateConfig}, and any
  *   asset whose download doesn't match the SHA-256 the manifest lists for it.

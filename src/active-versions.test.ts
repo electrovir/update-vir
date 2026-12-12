@@ -7,6 +7,8 @@ import {mkdir, readdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {
     activateVersion,
+    installVersion,
+    markVersionRunning,
     readLocalVersionStatus,
     rejectVersion,
     removeUnusedVersions,
@@ -60,6 +62,164 @@ describe(activateVersion.name, () => {
             {
                 active: toReleaseVersion('v1.1.0'),
                 previous: toReleaseVersion('v1.0.0'),
+            },
+        );
+    });
+});
+
+describe(installVersion.name, () => {
+    it('keeps the version installed without activating it', async () => {
+        const {config, installAndActivate} = await publishFakeVersions([
+            'v1.0.0',
+            'v1.1.0',
+            'v1.2.0',
+        ]);
+        await installAndActivate([
+            'v1.0.0',
+            'v1.1.0',
+        ]);
+
+        await installVersion({
+            config,
+            version: toReleaseVersion('v1.2.0'),
+        });
+
+        assert.deepEquals(
+            {
+                activeVersions: await readLocalVersionStatus({
+                    config,
+                }),
+                versionsDir: (await readdir(config.versionsDir)).toSorted(),
+            },
+            {
+                activeVersions: {
+                    active: toReleaseVersion('v1.1.0'),
+                    previous: toReleaseVersion('v1.0.0'),
+                    pending: toReleaseVersion('v1.2.0'),
+                },
+                versionsDir: [
+                    '.store',
+                    'active.json',
+                    'v1.0.0',
+                    'v1.1.0',
+                    'v1.2.0',
+                ],
+            },
+        );
+    });
+    it('stops being pending once activated', async () => {
+        const {config, installAndActivate} = await publishFakeVersions([
+            'v1.0.0',
+            'v1.1.0',
+        ]);
+        await installAndActivate([
+            'v1.0.0',
+        ]);
+        await installVersion({
+            config,
+            version: toReleaseVersion('v1.1.0'),
+        });
+
+        await activateVersion({
+            config,
+            version: toReleaseVersion('v1.1.0'),
+        });
+
+        assert.deepEquals(
+            await readLocalVersionStatus({
+                config,
+            }),
+            {
+                active: toReleaseVersion('v1.1.0'),
+                previous: toReleaseVersion('v1.0.0'),
+            },
+        );
+    });
+});
+
+describe(markVersionRunning.name, () => {
+    it('keeps a running version that is no longer active or previous', async () => {
+        const {config, installAndActivate} = await publishFakeVersions([
+            'v1.0.0',
+            'v1.1.0',
+            'v1.2.0',
+        ]);
+        await installAndActivate([
+            'v1.0.0',
+        ]);
+        await markVersionRunning({
+            config,
+            version: toReleaseVersion('v1.0.0'),
+        });
+
+        await installAndActivate([
+            'v1.1.0',
+            'v1.2.0',
+        ]);
+
+        assert.deepEquals(
+            (await readdir(config.versionsDir))
+                .filter((entry) => !entry.startsWith('.running-'))
+                .toSorted(),
+            [
+                '.store',
+                'active.json',
+                'v1.0.0',
+                'v1.1.0',
+                'v1.2.0',
+            ],
+        );
+    });
+    it("replaces this process's earlier mark", async () => {
+        const {config, installAndActivate} = await publishFakeVersions([
+            'v1.0.0',
+            'v1.1.0',
+            'v1.2.0',
+        ]);
+        await installAndActivate([
+            'v1.0.0',
+            'v1.1.0',
+        ]);
+        await markVersionRunning({
+            config,
+            version: toReleaseVersion('v1.0.0'),
+        });
+        await markVersionRunning({
+            config,
+            version: toReleaseVersion('v1.1.0'),
+        });
+
+        await installAndActivate([
+            'v1.2.0',
+        ]);
+
+        assert.deepEquals(
+            (await readdir(config.versionsDir))
+                .filter((entry) => !entry.startsWith('.running-'))
+                .toSorted(),
+            [
+                '.store',
+                'active.json',
+                'v1.1.0',
+                'v1.2.0',
+            ],
+        );
+    });
+    it('refuses a version that is not installed', async () => {
+        const {config, installAndActivate} = await publishFakeVersions([
+            'v1.0.0',
+        ]);
+        await installAndActivate([
+            'v1.0.0',
+        ]);
+
+        await assert.throws(
+            markVersionRunning({
+                config,
+                version: toReleaseVersion('v1.1.0'),
+            }),
+            {
+                matchMessage: "Cannot mark Test App v1.1.0 as running: it isn't installed.",
             },
         );
     });
@@ -149,6 +309,44 @@ describe(rejectVersion.name, () => {
             {
                 active: toReleaseVersion('v1.1.0'),
                 rejected: toReleaseVersion('v1.0.0'),
+            },
+        );
+    });
+    it('deletes a pending version once it is rejected', async () => {
+        const {config, installAndActivate} = await publishFakeVersions([
+            'v1.0.0',
+            'v1.1.0',
+        ]);
+        await installAndActivate([
+            'v1.0.0',
+        ]);
+        await installVersion({
+            config,
+            version: toReleaseVersion('v1.1.0'),
+        });
+
+        await rejectVersion({
+            config,
+            version: toReleaseVersion('v1.1.0'),
+        });
+
+        assert.deepEquals(
+            {
+                activeVersions: await readLocalVersionStatus({
+                    config,
+                }),
+                versionsDir: (await readdir(config.versionsDir)).toSorted(),
+            },
+            {
+                activeVersions: {
+                    active: toReleaseVersion('v1.0.0'),
+                    rejected: toReleaseVersion('v1.1.0'),
+                },
+                versionsDir: [
+                    '.store',
+                    'active.json',
+                    'v1.0.0',
+                ],
             },
         );
     });
