@@ -1,6 +1,6 @@
 {
     "name": "update-vir",
-    "version": "0.0.1",
+    "version": "0.1.0",
     "description": "Install, verify, activate, roll back, and clean up versions of an app from its signed GitHub, GitLab, Gitea, or Forgejo releases.",
     "keywords": [
         "update",

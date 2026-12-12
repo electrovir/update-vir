@@ -19,7 +19,15 @@ A release only installs if it carries an `update-vir-manifest.json` signed with 
 npx update-vir sign "$TAG" release-assets/*.tgz
 ```
 
+Run `sign` from `update-vir` installed in the repo (a dev dependency, after `npm ci`) or pin it as `npx update-vir@<version> sign`. A bare `npx update-vir` runs whatever version npm serves that day with the private key in its environment.
+
 On GitLab, make the release tags protected tags, or the pipeline can't read the key.
+
+After the first signed release, check that the CI secret pairs with the public key in your config, before any install refuses a release:
+
+```sh
+npx update-vir verify "$TAG" --public-key "<the key from init>"
+```
 
 Run `npx update-vir --help` for flags.
 
@@ -28,21 +36,22 @@ Run `npx update-vir --help` for flags.
 <!-- example-link: src/readme-examples/update.example.ts -->
 
 ```TypeScript
-import {ForgeType} from 'forge-adapter';
 import {execFile} from 'node:child_process';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
 import {
     activateVersion,
     fetchLatestPublishedVersion,
-    getVersionDir,
+    ForgeType,
+    getAssetDir,
+    markVersionRunning,
     readLocalVersionStatus,
     rejectVersion,
     shouldInstallVersion,
     type UpdateConfig,
 } from 'update-vir';
 
-const config: UpdateConfig = {
+const config = {
     appName: 'My App',
     forge: {
         forgeType: ForgeType.Github,
@@ -55,7 +64,7 @@ const config: UpdateConfig = {
         server: 'server.tgz',
         converter: `converter-${process.platform}-${process.arch}.tgz`,
     },
-};
+} satisfies UpdateConfig;
 
 const latestVersion = await fetchLatestPublishedVersion({
     config,
@@ -83,14 +92,19 @@ const versionToRun = (
 )?.active;
 
 if (versionToRun) {
+    /** Keeps the version from being deleted while it runs, even if another process updates. */
+    await markVersionRunning({
+        config,
+        version: versionToRun,
+    });
     try {
         await promisify(execFile)(process.execPath, [
             join(
-                getVersionDir({
+                getAssetDir({
                     config,
                     version: versionToRun,
+                    folder: 'server',
                 }),
-                'server',
                 'index.js',
             ),
         ]);

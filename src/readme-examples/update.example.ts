@@ -1,18 +1,19 @@
-import {ForgeType} from 'forge-adapter';
 import {execFile} from 'node:child_process';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
 import {
     activateVersion,
     fetchLatestPublishedVersion,
-    getVersionDir,
+    ForgeType,
+    getAssetDir,
+    markVersionRunning,
     readLocalVersionStatus,
     rejectVersion,
     shouldInstallVersion,
     type UpdateConfig,
 } from '../index.js';
 
-const config: UpdateConfig = {
+const config = {
     appName: 'My App',
     forge: {
         forgeType: ForgeType.Github,
@@ -25,7 +26,7 @@ const config: UpdateConfig = {
         server: 'server.tgz',
         converter: `converter-${process.platform}-${process.arch}.tgz`,
     },
-};
+} satisfies UpdateConfig;
 
 const latestVersion = await fetchLatestPublishedVersion({
     config,
@@ -53,14 +54,19 @@ const versionToRun = (
 )?.active;
 
 if (versionToRun) {
+    /** Keeps the version from being deleted while it runs, even if another process updates. */
+    await markVersionRunning({
+        config,
+        version: versionToRun,
+    });
     try {
         await promisify(execFile)(process.execPath, [
             join(
-                getVersionDir({
+                getAssetDir({
                     config,
                     version: versionToRun,
+                    folder: 'server',
                 }),
-                'server',
                 'index.js',
             ),
         ]);
