@@ -172,8 +172,9 @@ const runningMarkerPrefix = '.running-';
 
 /**
  * Stops {@link removeUnusedVersions}, in any process, from deleting `version` while this process is
- * alive, even once it is no longer active or previous. Replaces this process's earlier mark. Throws
- * when `version` isn't installed.
+ * alive, even once it is no longer active or previous. Replaces this process's earlier mark.
+ * Returns `false`, changing nothing, when `version` isn't installed, such as when the app runs from
+ * outside the versions folder.
  *
  * @category Main
  */
@@ -181,7 +182,10 @@ export async function markVersionRunning({
     config,
     version,
 }: Readonly<{config: UpdateConfig; version: ReleaseVersion}>) {
-    await withVersionsLock({
+    if (!(await doesPathExist(getVersionsDir(config)))) {
+        return false;
+    }
+    return await withVersionsLock({
         config,
         async callback() {
             if (
@@ -192,9 +196,7 @@ export async function markVersionRunning({
                     }),
                 ))
             ) {
-                throw new Error(
-                    `Cannot mark ${config.appName} ${version} as running: it isn't installed.`,
-                );
+                return false;
             }
             await awaitedForEach(
                 (await readdir(getVersionsDir(config))).filter((entry) => {
@@ -210,6 +212,7 @@ export async function markVersionRunning({
                 join(getVersionsDir(config), createTempName(runningMarkerPrefix)),
                 version,
             );
+            return true;
         },
     });
 }

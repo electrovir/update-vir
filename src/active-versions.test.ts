@@ -16,6 +16,7 @@ import {
 } from './active-versions.js';
 import {createTempName, getStoreDir, installingDirPrefix} from './store.js';
 import {createTestConfig, publishFakeVersions} from './test-util/fake-forge.mock.js';
+import {doesPathExist} from './util/does-path-exist.js';
 import {toReleaseVersion} from './version.js';
 
 describe(activateVersion.name, () => {
@@ -205,7 +206,7 @@ describe(markVersionRunning.name, () => {
             ],
         );
     });
-    it('refuses a version that is not installed', async () => {
+    it('skips a version that is not installed', async () => {
         const {config, installAndActivate} = await publishFakeVersions([
             'v1.0.0',
         ]);
@@ -213,13 +214,30 @@ describe(markVersionRunning.name, () => {
             'v1.0.0',
         ]);
 
-        await assert.throws(
-            markVersionRunning({
+        assert.isFalse(
+            await markVersionRunning({
                 config,
                 version: toReleaseVersion('v1.1.0'),
             }),
+        );
+        assert.isEmpty(
+            (await readdir(config.versionsDir)).filter((entry) => entry.startsWith('.running-')),
+        );
+    });
+    it('skips without creating the versions folder before anything is installed', async () => {
+        const config = createTestConfig({});
+
+        assert.deepEquals(
             {
-                matchMessage: "Cannot mark Test App v1.1.0 as running: it isn't installed.",
+                isMarked: await markVersionRunning({
+                    config,
+                    version: toReleaseVersion('v1.0.0'),
+                }),
+                doesVersionsDirExist: await doesPathExist(config.versionsDir),
+            },
+            {
+                isMarked: false,
+                doesVersionsDirExist: false,
             },
         );
     });
