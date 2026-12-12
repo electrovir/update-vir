@@ -247,14 +247,8 @@ export type ReleaseAsset = ReleaseManifestFile & {
     downloadUrl: string;
 };
 
-/**
- * Looks up every entry of `assets` in {@link UpdateConfig} on `version`'s release, with each one's
- * SHA-256 from the release's signed manifest. Throws when the manifest is missing, isn't signed
- * with `publicKey` in {@link UpdateConfig}, or doesn't list an asset.
- *
- * @category Internal
- */
-export async function fetchReleaseAssets({
+/** `version`'s release and the files its manifest lists, once the manifest's signature checks out. */
+async function fetchSignedRelease({
     config,
     version,
 }: Readonly<{config: UpdateConfig; version: ReleaseVersion}>) {
@@ -270,13 +264,55 @@ export async function fetchReleaseAssets({
         }
         return downloadUrl;
     }
-    const signedFiles = verifyReleaseManifest({
+    return {
+        findDownloadUrl,
+        signedFiles: verifyReleaseManifest({
+            config,
+            version,
+            manifest: await fetchText({
+                url: findDownloadUrl(releaseManifestName),
+                failureMessage: `Failed to download ${releaseManifestName} for ${config.appName} ${version}`,
+            }),
+        }),
+    };
+}
+
+/**
+ * Checks that `version`'s published release has a manifest signed with `publicKey` in
+ * {@link UpdateConfig}, and has every file the manifest lists, without downloading those files.
+ * Ignores `assets` in {@link UpdateConfig}. Run it on a fresh release to catch a CI signing key that
+ * doesn't pair with the app's public key before any install refuses the release. `update-vir
+ * verify` calls this.
+ *
+ * @category Util
+ * @returns The names of the files the manifest lists.
+ */
+export async function verifyPublishedRelease({
+    config,
+    version,
+}: Readonly<{config: UpdateConfig; version: ReleaseVersion}>) {
+    const {findDownloadUrl, signedFiles} = await fetchSignedRelease({
         config,
         version,
-        manifest: await fetchText({
-            url: findDownloadUrl(releaseManifestName),
-            failureMessage: `Failed to download ${releaseManifestName} for ${config.appName} ${version}`,
-        }),
+    });
+    signedFiles.forEach((file) => findDownloadUrl(file.name));
+    return signedFiles.map((file) => file.name);
+}
+
+/**
+ * Looks up every entry of `assets` in {@link UpdateConfig} on `version`'s release, with each one's
+ * SHA-256 from the release's signed manifest. Throws when the manifest is missing, isn't signed
+ * with `publicKey` in {@link UpdateConfig}, or doesn't list an asset.
+ *
+ * @category Internal
+ */
+export async function fetchReleaseAssets({
+    config,
+    version,
+}: Readonly<{config: UpdateConfig; version: ReleaseVersion}>) {
+    const {findDownloadUrl, signedFiles} = await fetchSignedRelease({
+        config,
+        version,
     });
     return getObjectTypedEntries(config.assets).map(
         ([

@@ -8,10 +8,11 @@ import {promisify} from 'node:util';
 import {
     createReleaseManifest,
     defaultPrivateKeyName,
+    generateSigningKeys,
     releaseManifestName,
     verifyReleaseManifest,
 } from '../release-manifest.js';
-import {createTestConfig, testSigningKeys} from '../test-util/fake-forge.mock.js';
+import {createFakeForge, createTestConfig, testSigningKeys} from '../test-util/fake-forge.mock.js';
 import {useFakeGithubCli} from '../test-util/fake-github-cli.mock.js';
 import {toReleaseVersion} from '../version.js';
 import {runCli} from './cli.js';
@@ -132,6 +133,53 @@ describe(runCli.name, () => {
             }),
             {
                 matchMessage: "Set MISSING_KEY to the private key that 'init' stored.",
+            },
+        );
+    });
+    it("checks a published release against the app's public key", async () => {
+        const forge = await createFakeForge();
+        forge.addRelease({
+            version: 'v1.0.0',
+            assets: {
+                'server.tgz': Buffer.from('server'),
+            },
+        });
+        const cwd = await createCheckout(`${forge.serverUrl}/test-owner/test-app.git`);
+        function verify(publicKey: string) {
+            return runCli({
+                args: [
+                    'verify',
+                    'v1.0.0',
+                    '--public-key',
+                    publicKey,
+                    '--forge',
+                    'gitea',
+                    '--server-url',
+                    forge.serverUrl,
+                ],
+                cwd,
+            });
+        }
+
+        assert.strictEquals(
+            await verify(testSigningKeys.publicKey),
+            'v1.0.0 of test-owner/test-app is signed with that public key and has every file its manifest lists: server.tgz.',
+        );
+        await assert.throws(verify(generateSigningKeys().publicKey), {
+            matchMessage:
+                "test-owner/test-app v1.0.0's update-vir-manifest.json isn't signed with its public key",
+        });
+    });
+    it('needs a version and public key to verify', async () => {
+        await assert.throws(
+            runCli({
+                args: [
+                    'verify',
+                    'v1.2.3',
+                ],
+            }),
+            {
+                matchMessage: 'Usage: update-vir verify <version> --public-key <public key>',
             },
         );
     });

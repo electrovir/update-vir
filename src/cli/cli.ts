@@ -3,6 +3,7 @@ import {FlagRequirement, parseStrippedArgs} from 'cli-vir';
 import {AuthType, detectRepo, ForgeType} from 'forge-adapter';
 import {writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {verifyPublishedRelease} from '../forge-release.js';
 import {initReleaseSigning} from '../init-release-signing.js';
 import {defaultPrivateKeyName, releaseManifestName, signReleaseFiles} from '../release-manifest.js';
 import {toReleaseVersion} from '../version.js';
@@ -23,6 +24,11 @@ export enum UpdateVirCommand {
      * `update-vir-manifest.json` for the files, to upload beside them.
      */
     Sign = 'sign',
+    /**
+     * Run after publishing a release: `verify <version> --public-key <key>` checks that the
+     * release's manifest is signed with the app's public key, so the CI secret pairs with it.
+     */
+    Verify = 'verify',
 }
 
 /**
@@ -64,7 +70,7 @@ export async function runCli({args, cwd = process.cwd()}: RunCliParams) {
                 required: true,
             },
             version: {
-                description: "For 'sign': the release's version, such as 'v1.2.3'.",
+                description: "For 'sign' and 'verify': the release's version, such as 'v1.2.3'.",
                 position: 1,
             },
             files: {
@@ -79,16 +85,22 @@ export async function runCli({args, cwd = process.cwd()}: RunCliParams) {
                     valueRequirement: FlagRequirement.Required,
                 },
             },
+            publicKey: {
+                description: "For 'verify': the public key in the app's UpdateConfig.",
+                flag: {
+                    valueRequirement: FlagRequirement.Required,
+                },
+            },
             remote: {
                 description:
-                    "For 'init': the git remote to find the repo from. Defaults to 'origin'.",
+                    "For 'init' and 'verify': the git remote to find the repo from. Defaults to 'origin'.",
                 flag: {
                     valueRequirement: FlagRequirement.Required,
                 },
             },
             forge: {
                 description:
-                    "For 'init': the forge type, when the remote's host isn't a known one.",
+                    "For 'init' and 'verify': the forge type, when the remote's host isn't a known one.",
                 flag: {
                     valueRequirement: FlagRequirement.Required,
                 },
@@ -96,7 +108,7 @@ export async function runCli({args, cwd = process.cwd()}: RunCliParams) {
             },
             serverUrl: {
                 description:
-                    "For 'init': the forge's https:// root URL, for a remote on plain HTTP or a server under a sub-path.",
+                    "For 'init' and 'verify': the forge's https:// root URL, for a remote on plain HTTP or a server under a sub-path.",
                 flag: {
                     valueRequirement: FlagRequirement.Required,
                 },
@@ -108,17 +120,26 @@ export async function runCli({args, cwd = process.cwd()}: RunCliParams) {
     );
     const secretName = parsedArgs.secretName || defaultPrivateKeyName;
 
+    /** The repo of the checkout in `cwd`, and its forge type. */
+    async function detectForgeRepo() {
+        const {forgeType: detectedForgeType, ...repo} = await detectRepo({
+            cwd,
+            remoteName: parsedArgs.remote || undefined,
+            serverUrl: parsedArgs.serverUrl || undefined,
+        });
+        const forgeType = parsedArgs.forge || detectedForgeType;
+        if (!forgeType) {
+            throw new Error(`Unrecognized forge host '${repo.host}'. Pass --forge.`);
+        }
+        return {
+            forgeType,
+            repo,
+        };
+    }
+
     const commandHandlers = {
         async [UpdateVirCommand.Init]() {
-            const {forgeType: detectedForgeType, ...repo} = await detectRepo({
-                cwd,
-                remoteName: parsedArgs.remote || undefined,
-                serverUrl: parsedArgs.serverUrl || undefined,
-            });
-            const forgeType = parsedArgs.forge || detectedForgeType;
-            if (!forgeType) {
-                throw new Error(`Unrecognized forge host '${repo.host}'. Pass --forge.`);
-            }
+            const {forgeType, repo} = await detectForgeRepo();
             const {publicKey} = await initReleaseSigning({
                 repo,
                 forgeType,
@@ -158,6 +179,29 @@ export async function runCli({args, cwd = process.cwd()}: RunCliParams) {
                 }),
             );
             return `Signed ${parsedArgs.files.length} files for ${parsedArgs.version} into ${outPath}.`;
+        },
+        async [UpdateVirCommand.Verify]() {
+            if (!parsedArgs.version || !parsedArgs.publicKey) {
+                throw new Error(
+                    `Usage: ${updateVirBinName} verify <version> --public-key <public key>`,
+                );
+            }
+            const {forgeType, repo} = await detectForgeRepo();
+            const fileNames = await verifyPublishedRelease({
+                config: {
+                    appName: `${repo.owner}/${repo.name}`,
+                    forge: {
+                        forgeType,
+                        owner: repo.owner,
+                        name: repo.name,
+                        serverUrl: repo.serverUrl,
+                    },
+                    publicKey: parsedArgs.publicKey,
+                    assets: {},
+                },
+                version: toReleaseVersion(parsedArgs.version),
+            });
+            return `${parsedArgs.version} of ${repo.owner}/${repo.name} is signed with that public key and has every file its manifest lists: ${fileNames.join(', ')}.`;
         },
     } satisfies Record<UpdateVirCommand, () => Promise<string>>;
 
