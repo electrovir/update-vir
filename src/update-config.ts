@@ -10,6 +10,8 @@ import {type ForgeType} from 'forge-adapter';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 
+export {ForgeType} from 'forge-adapter';
+
 /**
  * Everything `update-vir` needs to know about one app. The functions that fetch, install, and
  * activate versions take it as `config`.

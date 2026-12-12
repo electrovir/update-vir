@@ -76,3 +76,27 @@ export function getVersionDir({
     /** The type alone doesn't stop a cast or a JavaScript caller from naming a folder outside. */
     return resolve(getVersionsDir(config), toReleaseVersion(version));
 }
+
+/**
+ * Where the asset unpacked into `folder`, a key of `assets` in {@link UpdateConfig}, is inside
+ * `version`'s folder. Throws for a `folder` that isn't in `assets`. The folder only exists once the
+ * version is installed.
+ *
+ * @category Main
+ */
+export function getAssetDir<const Config extends UpdateConfig>({
+    config,
+    version,
+    folder,
+}: Readonly<{config: Config; version: ReleaseVersion; folder: keyof Config['assets'] & string}>) {
+    if (!Object.hasOwn(config.assets, folder)) {
+        throw new Error(`${config.appName} has no "${folder}" asset folder.`);
+    }
+    return resolve(
+        getVersionDir({
+            config,
+            version,
+        }),
+        folder,
+    );
+}

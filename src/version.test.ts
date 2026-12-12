@@ -1,6 +1,40 @@
 import {assert} from '@augment-vir/assert';
 import {describe, it} from '@augment-vir/test';
-import {isNewerVersion, isReleaseVersion, toReleaseVersion} from './version.js';
+import {join} from 'node:path';
+import {createTestConfig} from './test-util/fake-forge.mock.js';
+import {type UpdateConfig} from './update-config.js';
+import {getAssetDir, isNewerVersion, isReleaseVersion, toReleaseVersion} from './version.js';
+
+describe(getAssetDir.name, () => {
+    it("is the asset's folder inside the version's folder", () => {
+        const config = createTestConfig({});
+
+        assert.strictEquals(
+            getAssetDir({
+                config,
+                version: toReleaseVersion('v1.0.0'),
+                folder: 'server',
+            }),
+            join(config.versionsDir, 'v1.0.0', 'server'),
+        );
+    });
+    it('throws for a folder that is not in assets, even one every object inherits', () => {
+        const config: UpdateConfig = createTestConfig({});
+
+        assert.throws(
+            () => {
+                getAssetDir({
+                    config,
+                    version: toReleaseVersion('v1.0.0'),
+                    folder: 'toString',
+                });
+            },
+            {
+                matchMessage: 'Test App has no "toString" asset folder.',
+            },
+        );
+    });
+});
 
 describe(isNewerVersion.name, () => {
     it('compares each number, not the text', () => {
