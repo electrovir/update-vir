@@ -131,6 +131,21 @@ describe(withVersionsLock.name, () => {
             'ran',
         );
     });
+    it('leaves the lock to a call that claimed it during release', async () => {
+        const config = createTestConfig({});
+        const otherOwner = createTempName('.owner-');
+
+        await withVersionsLock({
+            config,
+            async callback() {
+                await writeFile(join(config.versionsDir, '.lock', otherOwner), '');
+            },
+        });
+
+        assert.deepEquals(await readdir(join(config.versionsDir, '.lock')), [
+            otherOwner,
+        ]);
+    });
     it('fails instead of waiting when something other than a lock is in the way', async () => {
         const config = createTestConfig({});
         await mkdir(config.versionsDir);
