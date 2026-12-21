@@ -1,4 +1,5 @@
 export * from './active-versions.js';
+export * from './check-for-npm-update.js';
 export * from './cli/cli.js';
 export * from './forge-release.js';
 export * from './init-release-signing.js';

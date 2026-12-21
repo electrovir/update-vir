@@ -8,6 +8,10 @@ Installs and updates an app from its signed GitHub, GitLab, Gitea, or Forgejo re
 npm i update-vir
 ```
 
+## Check for npm updates
+
+For a CLI installed with `npm i -g`, `await checkForNpmUpdate({importMeta: import.meta, shouldLogUpdate: true})` prints the install command when a newer version is on npm. Use `isInstalledGlobally` to skip local installs.
+
 ## Set up signing
 
 A release only installs if it carries an `update-vir-manifest.json` signed with the app's key.
