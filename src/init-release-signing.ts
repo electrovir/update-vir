@@ -1,5 +1,5 @@
 // cspell:word libsodium
-import {HttpMethod, type PartialWithUndefined} from '@augment-vir/common';
+import {HttpMethod, type PartialWithUndefined, type SelectFrom} from '@augment-vir/common';
 import {
     type AnyForgeAuth,
     ForgeType,
@@ -60,7 +60,10 @@ async function runGithubCli({
     args,
     input,
 }: Readonly<
-    Pick<SecretParams, 'auth' | 'serverUrl'> & {args: ReadonlyArray<string>; input?: string}
+    SelectFrom<SecretParams, {auth: true; serverUrl: true}> & {
+        args: ReadonlyArray<string>;
+        input?: string;
+    }
 >) {
     const {token} = await resolveCredential({
         auth,
@@ -108,7 +111,7 @@ function createForgeParams({repo, auth, serverUrl}: SecretParams) {
     };
 }
 
-function createGiteaSecretsPaths({repo}: Pick<SecretParams, 'repo'>) {
+function createGiteaSecretsPaths({repo}: SelectFrom<SecretParams, {repo: true}>) {
     return [
         'repos',
         repo.owner,
@@ -161,7 +164,7 @@ function createGiteaSecrets(GiteaApiForge: typeof GiteaForge | typeof ForgejoFor
     };
 }
 
-function createGitlabVariablePaths({repo}: Pick<SecretParams, 'repo'>) {
+function createGitlabVariablePaths({repo}: SelectFrom<SecretParams, {repo: true}>) {
     return [
         'projects',
         `${repo.owner}/${repo.name}`,

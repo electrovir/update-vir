@@ -4,6 +4,7 @@ import {
     createCuid2,
     getObjectTypedEntries,
     type PartialWithUndefined,
+    type SelectFrom,
 } from '@augment-vir/common';
 import {ForgeType} from 'forge-adapter';
 import {execFile} from 'node:child_process';
@@ -227,7 +228,7 @@ export function createTestConfig({
     afterUnpack,
 }: Readonly<
     PartialWithUndefined<{serverUrl: string; forgeType: ForgeType}> &
-        Pick<UpdateConfig, 'afterUnpack'>
+        SelectFrom<UpdateConfig, {afterUnpack: true}>
 >) {
     return {
         appName: 'Test App',

@@ -38,7 +38,7 @@ async function downloadAsset({
     const response = await fetch(asset.downloadUrl, {
         signal: AbortSignal.timeout(
             convertDuration(
-                config.downloadTimeout ?? {
+                config.downloadTimeout || {
                     minutes: 10,
                 },
                 {
@@ -58,7 +58,7 @@ async function downloadAsset({
         (chunks: AsyncIterable<Buffer>) => {
             return limitByteSize({
                 chunks,
-                maxSize: config.maxDownloadSize ?? {
+                maxSize: config.maxDownloadSize || {
                     gigabytes: 2,
                 },
                 tooLargeMessage: `${asset.name} for ${config.appName} ${version} is larger than its size limit, so it is not installed.`,
